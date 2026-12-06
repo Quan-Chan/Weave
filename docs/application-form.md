@@ -213,6 +213,50 @@ viewport 声明 `viewport-fit=cover`，配合 `env(safe-area-inset-*)` 让顶栏
 
 连线 SVG 路径坐标预乘 scale；节点容器以 CSS scale 变换，缩放变化超过 3% 时重新插入节点容器以重栅格化文字。
 
+### 渲染复用
+
+`renderCanvas` 依次执行骨架准备、节点更新、全局事件绑定、`_postRenderUpdate`、`_finalizeRender`。分区矩形由 `_postRenderUpdate` 调用的 `applyViewTransform` 重建；时序线与消息连接点的几何预乘 scale，仍由 `_doRenderLines` 每帧重建。`renderCanvas` 不再单独调用 `_renderRegions`、`_renderSeqLifelines`、`_renderSeqPins` 这三个渲染器。
+
+`_drawGrid` 用 `_gridView` 记录上次绘制时的画布元素、设备像素比、容器宽高、`panX`、`panY`、`scale`。全部相同则跳过绘制。平移改变 `panX`/`panY`，缩放改变 `scale`，容器尺寸改变宽高，骨架重建改变画布元素。网格像素只由视图参数与画布尺寸决定，与文档内容无关。
+
+`Weave.Util` 的 `setAttr`、`setText`、`setHtml`、`setStyle` 在写入前与当前 DOM 值比较，值相同则跳过写入。节点外观、节点位置、连线路径、标签、箭头、坐标 HUD 与连线命中路径的重复渲染走这组工具。外部改动（内联编辑、悬停冻结的临时类）由比较检出并写回。`T(x, y)` 输出逗号后带空格的 `translate` 值，与浏览器读回 `el.style.transform` 的序列化形式一致，使比较能够命中。连线路径的 `pointer-events` 经 CSSOM 写入，style 属性交由浏览器序列化，重复渲染后的 DOM 属性与几何同原逐次写入一致。
+
+`_renderNodes`、`_applyZOrder`、`_renderRegions`、`_renderSeqLifelines`、`_renderSeqPins` 把新建元素收集到 `DocumentFragment`，循环结束后一次插入所属层。`_applyZOrder` 按元素当前所属层分组，主层与高亮抬升层各自保持 `_nodeZOrder` 的顺序。`_renderRegions` 在排序前一次计算各分区的 `parentId` 链长。`_renderSeqPins` 一次遍历 `connections` 同时得到断裂预览颜色表与可见消息列表。
+
+连线几何一站计算：`_doRenderLines` 主扫描为视口剔除调用 `_getConnGeometry`，结果直接传给 `_renderConnection`；后者经 `_buildLinePathFromGeo` 生成路径与颜色，不再重算锚点、控制点与扇出偏移。导出、命中测试等没有现成几何的路径仍走 `_buildLinePath`（内部取几何后调用同一生成器），两条产线输出逐字一致。`_renderConnection` 里箭头基本方向只判一次画布模式，两端共用结果。
+
+`_isCollapseHidden` 与 `_isConnectionCollapseHidden` 在派生隐藏集为空时直接返回 `false`，避免每帧对全部连线和节点做 Map 查找；有收起记录时仍由同一份 `_collapseDerived` 判定。整层清空走 `Weave.Util.clear`（已为空时不写 `textContent`），自定义属性写入走 `setCssVar`。节点外观与视口剔除的 `style` 命名属性、`--clamp` 自定义属性全部纳入幂等写入。
+
+### 舞台尺寸缓存
+
+`_refreshContainerCache` 在初始化、窗口 `resize`、专注模式等布局变化时写入 `_cachedCW/_cachedCH`；`_drawGrid`、`_viewportCenterWorld`、`_computeViewport` 都读这份缓存。`_drawGrid` 若每帧读 `container.clientWidth`，而 `applyViewTransform` 刚写过 `style.transform`，读数会触发全文档强制同步布局。这份缓存只改变读取路径，不改变任何几何与 DOM 输出。
+
+### 缩放与平移并发
+
+滚轮缩放时拖动画布、触控捏合带平移，都会让 `scale` 与 `panX/panY` 在同一帧交织。连线、分区矩形与标签、时序生命线与连接点的几何按当前 `this.scale` 预乘，每帧由 `applyViewTransform` 精确重建；缩放走 `renderLines()`（rAF 内 `_doRenderLines`），平移分支走 `_panUpdateConnections` 增量路径（只更新可见性、不重写 path 的 `d`）。因此不使用第二套缩放基准、层 `transform` 或延迟重建：这类缓存一旦被平移分支清掉而几何没有重建，连线端点就会相对画布错位。`test/render-cache-gui-test.js` 逐帧按数据独立推导 `d` 与端点屏幕坐标，`test/zoom-pan-consistency-test.js` 再与原版做 A/B 差分。
+
+### 连线输出签名
+
+250 节点有向全连接存档有 62250 条连线，视口剔除后仍有约 4.5 万条可见，每条要写 4 个 SVG 元素、约 20 个属性。`_doRenderLines` 为每条连线按 `conn.id` 存一份渲染输入签名，覆盖 `_renderConnection` 的全部输入（几何 8 个数值、缩放、颜色输入、虚线、标签、镜像、选中/移动/高亮/模式、断裂预览）；签名相同且元素仍在文档中，就整条跳过渲染，`seen` 仍记下该 key，孤儿清理保留元素。签名用一条复用缓冲区逐字段比较，命中帧零分配、无哈希碰撞。
+
+正确性的两条依据：签名完备（输入变必重渲染）与失效完备（任何绕过渲染直接改连线 DOM 的入口都作废签名，包括 hover 加类加粗、内联编辑标签、高亮抬升、删除元素、增量平移渲染、导入 / 撤销 / 模式切换）。作废后下一次渲染走完整写入路径，幂等工具把外部改动写回。清除高亮由 `_clearHighlight` 直接把元素归位，并在 `hlConnKeys` 置空后重新渲染，签名随之失效。签名不缓存 `d`、不引入层 transform、不改变视口剔除口径，与「每帧按当前 scale 精确重建」的不变式不冲突。`test/render-cache-gui-test.js` 第 10 节覆盖 20 类输入变化与失效入口，`test/dense-connection-test.js` 直接加载 62250 条存档验证存活、逐字一致与帧耗时。
+
+已知边界：缩放那一帧所有 `d` 必然变化，签名全部失效，仍需重写十几万个属性。这是「每帧按当前 scale 精确重建全部 SVG 路径」这一既定架构的下限；要再快只能改变路径坐标预乘 scale 的策略或改用批量绘制，那会动视觉与交互。加载时的首帧创建（约 18 万元素）不受签名影响，签名只作用于加载之后的每一帧。
+
+### 箭头曲线采样缓存
+
+`connArrows` 原本每帧对每条可见连线做一次曲线采样（`curveSamples` / `curveLength` / 5 次 `curvePointAtArc`）。采样结果只依赖世界坐标的 4 个控制点与两端箭头基方向，与 `scale`、颜色都无关；因此拆成 `connArrowParts`（纯采样，返回锚点与方向）与 `connArrowsFromParts`（按当前 scale 与 hex 展开成 `dOut`/`dIn`/`strokeW`）。实时渲染按 `conn.id` 缓存采样，签名是 10 个数字的逐字段比较、零分配；缩放与改颜色时采样命中、只重新展开形状。导出与临时线仍走未拆分的 `connArrows`，输出逐字一致。
+
+### 空间索引重建去重
+
+`_buildSpatialIndex` 每帧被 `_doRenderLines` 与 `_postRenderUpdate` 各调用一次，而它建的 4 个 Map 只由 `cellSize`、节点 `id/x/y`、连线 `id/from/to` 决定，纯视图变化（缩放/平移/选中/悬停）下第二份索引完全是重复计算。按输入指纹逐字段比较，命中就跳过重建，但仍重置 `_lastVisibleCells` 保持副作用一致；指纹复用缓冲区、零分配。
+
+两项缓存的签名都是正确性的唯一依据，不依赖外部失效链；`test/render-cache-gui-test.js` 第 8/9 节覆盖节点移动/增删/改 id/改端点、cellSize 变化、连线增删、缩放平移、镜像、改控制点、改颜色、模式切换，逐条比对索引内容与 DOM 箭头 `d` 是否与独立重算一致。
+
+`saveCanvasSnapshot` 先用当前文档与历史指针比较，判定有变更后再执行 `structuredClone`。文档是纯 JSON 数据，克隆不改变 `JSON.stringify` 的结果。
+
+`Weave.Util.escapeHtml` 用纯字符串替换产出与浏览器 `textContent → innerHTML` 逐字一致的结果（`&`、`<`、`>`、不换行空格分别转义，其余字符保持原样），重复渲染不再为每个节点创建临时 `div` 并写 DOM；等价性由 `test/render-cache-gui-test.js` 守护。
+
 ## 模块划分
 
 <script> 内为 13 个模块的拼接，按顺序排列，以块注释 `/* ══ Mxx · 名称 ──` 开头、其后两行为 `职责:` 与 `依赖:` 为界。模块顺序由 check-structure.js 校验：

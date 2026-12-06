@@ -44,6 +44,9 @@
 | 触控手势 | cd test && npm run test:touch |
 | 选中逻辑 / 多选模式 | cd test && npm run test:multi |
 | CSS / 弹窗结构 | cd test && npm run test:layout |
+| 渲染复用/网格缓存/幂等写入/批量插入 | cd test && npm run test:cache |
+| 缩放/平移/连线渲染路径 | cd test && npm run test:zoompan |
+| 连线渲染签名/视口剔除 | cd test && npm run test:dense |
 | 分区功能 | cd test && npm run test:region |
 | fold 渲染族 | cd test && npm run test:fold |
 | 关联高亮 | cd test && npm run test:hl |
@@ -78,6 +81,9 @@ npm scripts 与测试文件的对应关系：
 - test:undo = undo-cap-test.js
 - test:seq = seq-gui-test.js
 - test:repro = repro-bugs.js
+- test:cache = render-cache-gui-test.js
+- test:zoompan = zoom-pan-consistency-test.js
+- test:dense = dense-connection-test.js
 - test:fast = check-version.js + check-tests.js + check-module-list.js + geom-unit-test.js + i18n-keys.js + i18n-recovery.js + check-structure.js
 - test:tests = check-tests.js
 - test:modules = check-module-list.js

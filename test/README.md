@@ -24,6 +24,9 @@ cd test && npm test          # 统一入口: 串行跑全部断言型测试
 | 改触控手势 | `npm run test:touch` | ~1min |
 | 改选中逻辑 / 多选模式 | `npm run test:multi` | ~1min |
 | 改 CSS / 弹窗结构 | `npm run test:structure` + `npm run test:layout` | ~1min |
+| 改渲染复用/网格缓存/幂等写入/批量插入 | `npm run test:cache` | ~15s |
+| 改缩放/平移/连线渲染路径 | `npm run test:zoompan` | ~30s |
+| 改连线渲染签名/视口剔除 | `npm run test:dense`（稠密连线守护，62250 条连线） | ~20s |
 | 提交前完整回归（含压缩版门禁） | `npm test` | ~8min |
 | 模块化重构前(不常做) | `node test/diff-test.js`(重构前先提交既有改动) | ~3min |
 
@@ -95,7 +98,7 @@ if [ $? -ne 0 ]; then echo "❌ 结构/单测未通过,禁止提交"; exit 1; fi
 | data-safety-gui-test.js | 专项 | 导入原子性/只读入口/编辑态快捷键/存储失败提示 | 改导入、快捷键或持久化后 |
 | robustness-gui-test.js | 专项 | 攻击性错误处理：恶意 ID 注入（XSS/选择器元字符/原型键名穿越渲染·交互·导出往返）、破坏的导入文件（拒绝或清洗且应用可用）、损坏的 localStorage（启动回退与清空重载） | 改导入、渲染选择器、持久化或启动装配后 |
 | png-doc-test.js | 专项 | PNG 内嵌存档：iTXt 文本块编解码（CRC/块结构/往返/替换/tEXt 容忍）、节点图与时序图两条导出→导入往返、异常路径（无块/坏 JSON/非 PNG/结构非法/只读）、真实拖拽分流与类型门控 | 改 PNG 导出、图片导入或拖拽门控后（`test:png`） |
-| recovery-tool-test.js | 专项/性能 | 恢复页不渲染图；占用显示、清空节点图、JSON 导入导出、软件设置、10 项键位录制与配额失败；中英文切换与两语提示；本地与在线两种来源各自的读写与互不可见 | 改恢复工具或存档救援后(`test:recovery`) |
+| recovery-tool-test.js | 专项/性能 | 恢复页不渲染图；占用显示、清空节点图、JSON 导入导出、软件设置、10 项键位录制与配额失败；中英文切换与两语提示；本地与在线两种来源各自的读写与互不可见；在线同源临时服务在断言后关闭全部连接 | 改恢复工具或存档救援后(`test:recovery`) |
 | region-smoke.js | 专项 | 分区全功能(63 断言) | 改分区相关后 |
 | collapse-test.js | 专项 | 收起主流程(需求1-5) | 改 collapse 后 |
 | collapse-edge-test.js | 专项 | 收起边界(撤销/删除/序列化) | 改 collapse/undo 后 |
@@ -110,6 +113,9 @@ if [ $? -ne 0 ]; then echo "❌ 结构/单测未通过,禁止提交"; exit 1; fi
 | node-resize-test.js | 专项 | 节点尺寸调整（无级连续调节、松手过冲吸附动画、对称吸附开关、对面角固定、最小尺寸、可撤销、动画不泄漏） | 改尺寸调整或吸附动画后（`test:resize`） |
 | undo-cap-test.js | 专项 | 撤销栈 50 步上限 | 改 undo/历史后 |
 | repro-bugs.js | 回归 | 三个历史 bug 不再复现 | 改 collapse/导入/手势后 |
+| dense-connection-test.js | 专项/性能 | 稠密连线：加载 250 节点有向全连接存档（62250 条连线），断言页面存活、连线层与强制完整渲染逐字一致、重复渲染与平移帧 < 250 ms、缩放后稳定帧 < 250 ms | 改连线渲染签名或视口剔除后(`test:dense`) |
+| render-cache-gui-test.js | 专项 | 渲染复用：escapeHtml 输出与浏览器序列化逐字一致、幂等写入工具（属性/文本/HTML/style/自定义属性/整层清空同值不写、外部改动写回）、连线几何复用与折叠隐藏快速路径等价性、**缩放+平移并发逐帧精确一致（无层 transform、d 按当前 scale、端点不错位）**、舞台尺寸缓存（缩放不读 clientWidth、resize 刷新）、**空间索引去重等价性**、**箭头采样缓存等价性**、**连线输出签名（20 类输入变化 / 失效入口 / 命中率）**、网格视图签名、重复渲染 DOM 快照一致、大文档与嵌套分区顺序、时序层元素数量稳定 | 改渲染复用、缩放路径、容器缓存、空间索引、箭头几何、连线签名、幂等写入或批量插入后(`test:cache`) |
+| zoom-pan-consistency-test.js | 差分 | A = git HEAD 原版 / B = 工作区，逐帧执行同一段「滚轮缩放 + 同时拖动画布」手势，比较连线端点屏幕坐标集合与渲染层 transform；专防缩放期间平移导致的连线错位 | 改缩放 / 平移 / 连线渲染路径后(`test:zoompan`)，已接入 `npm test` 主链 |
 | touch-smoke-test.js | 专项 | 触控手势（平移/捏合/点选/双击/拖拽/长按菜单/框选/建线/无重复触发/只读） | 改输入手势或触控后（`test:touch`） |
 | multi-select-test.js | 专项 | 多选模式（侧边栏开关/累加选中/平移不清除/空白单击取消/整组拖拽/菜单项移除） | 改选中逻辑或节点拖拽后（`test:multi`） |
 | mobile-layout-test.js | 专项 | 手机布局（竖屏大/小 + 横屏 + 桌面，各弹窗不出屏、设置面板内滚动、顶栏占用、横向滚动；触控在导航前开启） | 改 CSS 或弹窗结构后（`test:layout`） |
@@ -125,10 +131,18 @@ if [ $? -ne 0 ]; then echo "❌ 结构/单测未通过,禁止提交"; exit 1; fi
 
 ### 压测存档与工具(非测试)
 
-- `test/samples/` — 手工导入用存档,不被自动化测试引用
-  - `test/samples/weave_250_nodes.json` — 250 节点、465 连线的常规图
+- `test/samples/` — 导入用存档
+  - `test/samples/weave_250_nodes.json` — 250 节点、465 连线的常规图（`test:zoompan` 的基准文档）
   - `test/samples/weave_arrow_demo.json` — 6 节点、4 连线的箭头形状演示
-  - `test/samples/gen-fullmesh.cmd` + `test/samples/gen-fullmesh.js` — 生成 250 节点、62250 连线的有向全连接压测存档;产物 `test/samples/weave_250_fullmesh.json` 体积较大,不入库
+  - `test/samples/gen-fullmesh.cmd` + `test/samples/gen-fullmesh.js` — 生成 250 节点的四个压测存档，产物不入库（体积过大）：
+    | 产物 | 内容 |
+    |---|---|
+    | `weave_250_fullmesh.json` | 有向全连接 62250 条连线 |
+    | `weave_250_full_directed.json` | 同上，排布更密（列距 11 格） |
+    | `weave_250_full_undirected.json` | 无向全连接 31125 条连线 |
+    | `weave_250_dense_clustered.json` | 250 节点全部挤进同一视口，用于最密集渲染 |
+
+    `test:dense` 在内存中按同一布局规则自建有向全连接存档，不读取上述文件，因此 CI 不需要它们。
 - `test/tools/png-diff.js`、`test/tools/pixel-dump.js` — 截图与像素比对辅助
 
 ### GUI 冒烟测试
@@ -175,6 +189,13 @@ node test/region-smoke.js           # 无头运行
 > ⚠️ **适用范围**：该测试用于验证"模块化重构 + 注释翻译"未改变行为。
 > 一旦提交重构、或叠加新功能（如 i18n 多语言），与 git HEAD 的行为差异是
 > **预期内**的，差分测试将不再作为门禁。日常回归请以 `gui-smoke.js` 为准。
+>
+> 截图与导出 PNG 的比对含固定时序噪声：两页操作按 A→B 先后执行，`.line` 的
+> `opacity .15s` 过渡与 `.socket:hover` 缩放会在截图时停在中间态，抗锯齿不逐位
+> 一致；导出 PNG dataURL 也会因随机 id 长度不同而差 1 字节。把 B 也换成
+> `git HEAD` 原版（原版自比），「拖线连线 / 右键镜像 / 平行连线 / 框选」仍出现
+> 同样数量级的差异像素，说明这几项与被测改动无关。判断改动是否引入渲染差异，
+> 用 App 状态快照与 DOM 属性/几何逐项比对。
 
 ```bash
 node test/diff-test.js
@@ -182,12 +203,52 @@ node test/diff-test.js
 
 注意：须在重构改动尚未提交、既有工作已提交时运行（原版取自 git HEAD）。测试截图在 `test/shots-diff/`。
 
+#### 缩放 + 平移并发一致性（`zoom-pan-consistency-test.js`）
+
+与上一条不同，这是**常驻回归守护**，已接入 `npm test` 主链（也可用 `npm run test:zoompan` 单跑）。
+它同样取 A = `git HEAD:APPs/Weave.html`、B = 工作区，但只做一件很窄的事：逐帧执行同一段
+「滚轮缩放 + 同时拖动画布」手势，把每条连线 `path` 起点的屏幕坐标（`getScreenCTM`）排序成
+多重集后比较，并检查五个渲染层不残留任何层 `transform`。不比较截图、状态快照或导出产物，
+因此不受上面那条「截图时序噪声」与「叠加新功能后不适用」的限制。
+
+守护的来源是用户实际报告过的 bug：缩放快速路径用「几何基准 + 层 `transform`」替代逐帧
+几何重建，而平移分支走 `_panUpdateConnections` 增量路径、不会重写 `path` 的 `d`；两者叠加时
+连线端点相对画布错位上千像素、连线条数也对不上。判据按坐标集合比较，因此不依赖每次载入
+都会变化的随机连线 id。
+
+```bash
+WEAVE_EDGE=/usr/bin/google-chrome npm run test:zoompan
+```
+
+单页面版的逐帧精确性断言（按当前数据独立推导期望 `d` 与端点屏幕坐标）在
+`render-cache-gui-test.js` 第 6 节，不依赖 git，与这里的 A/B 差分形成双保险。
+
 ### 撤销/重做上限测试（undo-cap-test.js）
 
 纯状态层验证 `_canvasHistoryMax=50` 封顶、满栈撤销/重做、混合操作链逐级撤销。
 
 ```bash
 node test/undo-cap-test.js
+```
+
+### 渲染缓存守护（render-cache-gui-test.js）
+
+`render-cache-gui-test.js` 覆盖渲染复用相关的行为，不测耗时：
+
+- `Weave.Util.escapeHtml` 的纯字符串替换与浏览器 `textContent → innerHTML` 序列化逐字一致
+- `Weave.Util.setAttr/setText/setHtml/setStyle` 同值不写入，外部改动检出并写回；`setCssVar` 对 `--clamp` 同样幂等；`clear` 在层已为空时不写 `textContent`
+- `_buildLinePathFromGeo` 复用主扫描几何与 `_buildLinePath` 输出逐字一致；折叠隐藏快速路径在空集、有隐藏端点、移除后三种状态下结果正确
+- `_drawGrid` 的 `_gridView` 签名：视图未变跳过重绘，平移、缩放、更换画布元素分别触发重绘
+- 标准链、120 节点 + 12 个嵌套分区、时序图两个模式下，重复渲染前后节点/连线/标签/各层元素的 DOM 快照与顺序逐字一致
+- 批量插入不改变 `_nodeZOrder` 与父先子后的分区叠放顺序
+- 缩放 + 平移并发一致性（回归守护）：逐帧由当前数据独立推导期望 `d` 与端点屏幕坐标，验证连线每帧按当前 `scale` 精确生成、端点相对画布不错位、五个渲染层不残留任何层 `transform`
+- 舞台尺寸缓存：缩放热路径不读 `clientWidth`（避免全文档强制同步布局），窗口 `resize` 刷新 `_cachedCW/_cachedCH`
+- 空间索引重建去重：12 类数据变更后 4 个 Map 与「每次重建」逐字一致、`_lastVisibleCells` 副作用保留；数据未变时连续 20 次调用零重建
+- 箭头曲线采样缓存：11 类输入变化后 DOM 箭头 `d`/`fill` 与独立 `connArrows` 逐条一致；连续 10 次渲染曲线采样调用 0 次
+- `test:zoompan`：与原版（git HEAD）同时驱动同一段「滚轮缩放 + 拖动」手势，逐帧比较连线端点屏幕坐标集合，防止缩放快速路径类回归
+
+```bash
+cd test && npm run test:cache
 ```
 
 ### 结构守护（模块化拼接形态的守门人）
@@ -204,11 +265,11 @@ node test/check-structure.js              # 校验（无参数）
 
 - 脚本语法（`new Function` 编译）
 - 模块 banner 顺序 = M01 → … → M13，且各出现一次
-- DOM id 集合与 golden 一致（137 个）
+- DOM id 集合与 golden 一致（136 个）
 - 常量区 / 尾部区（注释与空白归一化后）逐字一致
 - **App 条目逐条等价** —— 每个方法/状态字段的"名称 + 类型 + 归一化函数体"与 golden 逐一比对
-  （472 条 = 343 方法 + 129 状态字段）
-- `Weave.*` 命名空间成员逐条等价（55 个）
+  （482 条 = 348 方法 + 134 状态字段）
+- `Weave.*` 命名空间成员逐条等价（63 个）
 
 golden.json 的 `movedOut` / `renames` 记录 Phase 2 从 App 提取到 `Weave.Util/Color/Geom`
 的纯函数及其调用点重命名，比对时对 golden 侧应用同样的重命名。

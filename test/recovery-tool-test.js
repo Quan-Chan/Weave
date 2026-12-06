@@ -550,6 +550,10 @@ async function waitText(page, id, needle, timeout = 10000) {
     ok(!!fileBucketBefore && fileBucketBefore === fileAfter,
       '在线侧操作不改动本地那份数据（' + String(fileBucketBefore && fileBucketBefore.length) + ' → ' + String(fileAfter && fileAfter.length) + ' 字节）');
     ok(await page.$eval('#graphSize', e => e.textContent) === fileSizeBefore, '本地恢复页看不到在线那份数据');
+    //页面已全部关闭，Chrome 网络服务仍可能持有到本服务的 keep-alive 连接。
+    //Node 19 起 server.close() 只回收空闲连接，这条连接会被判为活跃，close
+    //的回调不触发。先关掉全部连接再停监听，避免测试在本机环境挂住。
+    if (siteServer.closeAllConnections) siteServer.closeAllConnections();
     await new Promise(resolve => siteServer.close(resolve));
 
     ok(pageErrors.length === 0, '页面无未捕获脚本错误' + (pageErrors.length ? ': ' + pageErrors.join(' | ') : ''));

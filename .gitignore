@@ -21,8 +21,15 @@ test/shots/
 test/shots-*/
 
 # 压测存档由脚本生成，不入库：双击 test/samples/gen-fullmesh.cmd
+# 四个变体共约 5.8 MB；test:dense 在内存中自建存档，不依赖这些文件
 test/samples/weave_250_fullmesh.json
+test/samples/weave_250_full_directed.json
+test/samples/weave_250_full_undirected.json
+test/samples/weave_250_dense_clustered.json
 
 # 一次性重构工具；weave-parse.js 是 check-structure.js 的运行时依赖，保留入库
 test/refactor/*
 !test/refactor/weave-parse.js
+
+# 差分测试/缩放守护写入的临时快照
+test/tmp/
